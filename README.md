@@ -8,6 +8,15 @@ This codebase was created to demonstrate a fully fledged fullstack application b
 
 For more information on how to this works with other frontends/backends, head over to the [RealWorld](https://github.com/gothinkster/realworld) repo.
 
+## DevOps (this fork)
+
+This fork adds a full DevOps workflow: containerization, Kubernetes (K3s), multi-environment CI/CD, Terraform, monitoring and auto-scaling.
+
+- **Quick start:** `cp .env.example .env && docker compose up --build -d --wait`, then open http://localhost:3000
+- **Runbook** (Compose, K3s, Terraform, CI/CD, monitoring): [docs/devops/README.md](docs/devops/README.md)
+- **Requirements & verification:** [docs/devops/requirements.md](docs/devops/requirements.md)
+- **Follow-ups:** [docs/devops/follow-ups.md](docs/devops/follow-ups.md)
+
 ## Prerequisites
 
 - Make sure your have a Node.js (v14 or newer) installed.
