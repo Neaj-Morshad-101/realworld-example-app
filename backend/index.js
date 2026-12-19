@@ -1,44 +1,70 @@
 require("dotenv").config();
 const PORT = process.env.PORT || 3001;
-const express = require("express");
-const cors = require("cors");
-const { sequelize } = require("./models");
-const errorHandler = require("./middleware/errorHandler");
 
-const usersRoutes = require("./routes/users");
-const userRoutes = require("./routes/user");
-const articlesRoutes = require("./routes/articles");
-const profilesRoutes = require("./routes/profiles");
-const tagsRoutes = require("./routes/tags");
-
-const app = express();
-app.use(cors());
-app.use(express.json());
-
-(async () => {
-  try {
-    await sequelize.sync({ alter: true });
-    // await sequelize.authenticate();
-  } catch (error) {
-    console.error(error);
-  }
-})();
-
-if (process.env.NODE_ENV === "production") {
-  app.use(express.static("../frontend/build"));
-} else {
-  app.get("/", (req, res) => res.json({ status: "API is running on /api" }));
+if (!process.env.JWT_KEY) {
+  console.error("JWT_KEY environment variable is required");
+  process.exit(1);
 }
-app.use("/api/users", usersRoutes);
-app.use("/api/user", userRoutes);
-app.use("/api/articles", articlesRoutes);
-app.use("/api/profiles", profilesRoutes);
-app.use("/api/tags", tagsRoutes);
-app.get("*", (req, res) =>
-  res.status(404).json({ errors: { body: ["Not found"] } }),
-);
-app.use(errorHandler);
 
-app.listen(PORT, () =>
+const { sequelize } = require("./models");
+const { app, state } = require("./app");
+
+const DB_RETRIES = Number(process.env.DB_CONNECT_RETRIES || 30);
+const DB_RETRY_DELAY_MS = Number(process.env.DB_CONNECT_RETRY_DELAY_MS || 2000);
+// Time to keep serving after SIGTERM while the endpoint is removed from
+// Service/Ingress load balancers; must be < terminationGracePeriodSeconds.
+const SHUTDOWN_DELAY_MS = Number(process.env.SHUTDOWN_DELAY_MS || 5000);
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// The DB may come up after the API (compose / Kubernetes start order is not
+// guaranteed), so retry instead of failing once and serving without a schema.
+const initDatabase = async () => {
+  for (let attempt = 1; attempt <= DB_RETRIES; attempt++) {
+    try {
+      await sequelize.authenticate();
+      await sequelize.sync({ alter: process.env.DB_SYNC_ALTER !== "false" });
+      console.log("Database connection established and schema synced");
+      return;
+    } catch (error) {
+      console.error(
+        `Database not ready (attempt ${attempt}/${DB_RETRIES}): ${error.message}`,
+      );
+      await sleep(DB_RETRY_DELAY_MS);
+    }
+  }
+  throw new Error("Could not connect to the database, giving up");
+};
+
+const server = app.listen(PORT, () =>
   console.log(`Server running on http://localhost:${PORT}`),
 );
+
+initDatabase()
+  .then(() => {
+    state.ready = true;
+  })
+  .catch((error) => {
+    console.error(error.message);
+    process.exit(1);
+  });
+
+let shuttingDown = false;
+const shutdown = async (signal) => {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log(`${signal} received: failing readiness and draining connections`);
+  state.ready = false;
+  await sleep(SHUTDOWN_DELAY_MS);
+  server.close(async () => {
+    await sequelize.close().catch(() => {});
+    console.log("Shutdown complete");
+    process.exit(0);
+  });
+  // Close idle keep-alive sockets so server.close() can finish.
+  server.closeIdleConnections?.();
+  setTimeout(() => process.exit(1), 20000).unref();
+};
+
+process.on("SIGTERM", () => shutdown("SIGTERM"));
+process.on("SIGINT", () => shutdown("SIGINT"));
