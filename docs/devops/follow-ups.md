@@ -78,7 +78,13 @@ Canary / blue-green for production with Argo Rollouts, using the Prometheus
   collection via Newman is the canonical API spec test).
 - Browser E2E (Playwright) against the Compose stack.
 
-## F12. Upstream leftovers
+## F12. GitHub Actions versions
+The first run warns that `actions/checkout@v4`, `actions/setup-node@v4`,
+`hashicorp/setup-terraform@v3` and the `docker/*` actions target the
+deprecated Node.js 20 runtime (they are currently forced onto Node 24). Bump
+them to their Node 24 majors (or let Dependabot do it, see F9).
+
+## F13. Upstream leftovers
 - Root `Dockerfile` (single-image build used by the original fly.io / ergomake
   setup) and `.ergomake/` are kept untouched; remove them if no longer needed.
 - `backend/.env.example` still lists unused `PG_*` production variables from

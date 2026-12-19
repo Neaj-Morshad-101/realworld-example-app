@@ -95,14 +95,20 @@ Last full verification: **2026-12-19**, on a single-node K3s v1.31.4 cluster
 | ID | Requirement / expected behaviour | Implementation | Status |
 |----|----------------------------------|----------------|--------|
 | R5.1 | **Branch → environment mapping:** `main` → `dev`, `pre-release/**` → `pre-release`, `release/**` → `production`. Any other branch only runs CI. | `.github/workflows/deploy.yml` (`resolve` job) | ✅ |
-| R5.2 | CI on every PR and feature branch: unit tests (backend + frontend), manifest render + kubeconform, `terraform fmt` + `validate`, ShellCheck, and a Docker Compose end-to-end test. | `.github/workflows/ci.yml` | 🟡 see note |
-| R5.3 | CD reuses CI as a gate (`workflow_call`). Nothing is built or deployed if CI fails. | `deploy.yml` → `jobs.ci.uses` | 🟡 |
-| R5.4 | Images are pushed to GHCR with an immutable tag `<branch>-<sha7>` and a moving tag per environment. | `build-and-push` job | 🟡 |
+| R5.2 | CI on every PR and feature branch: unit tests (backend + frontend), manifest render + kubeconform, `terraform fmt` + `validate`, ShellCheck, and a Docker Compose end-to-end test. | `.github/workflows/ci.yml` | ✅ |
+| R5.3 | CD reuses CI as a gate (`workflow_call`). Nothing is built or deployed if CI fails. | `deploy.yml` → `jobs.ci.uses` | ✅ |
+| R5.4 | Images are pushed to GHCR with an immutable tag `<branch>-<sha7>` and a moving tag per environment. | `build-and-push` job | ✅ |
 | R5.5 | Deployment uses the same `scripts/deploy.sh` as local deploys. It pins the images, applies the overlay, waits for rollout, then runs the smoke test (if `APP_URL` is set). It rolls back automatically on failure. | `deploy` job | 🟡 |
 | R5.6 | Each deploy job runs in a GitHub **Environment** (`dev`, `pre-release`, `production`). Production can require manual approval. Cluster credentials (`KUBECONFIG_B64`) are scoped per environment. | `environment:` on the deploy job | 🟡 |
 | R5.7 | Deploys are serialized per branch and never cancelled midway. | `concurrency` | ✅ |
 
-**Verification.** `actionlint` passes on both workflows. Every step they run was verified locally: the tests, `scripts/deploy.sh`, `scripts/smoke-test.sh` and the kubeconform/terraform/shellcheck commands. The first GitHub run of this commit range is linked from the PR/commit status.
+**Verification**
+- `actionlint` passes on both workflows. Every step they run was also verified locally: the tests, `scripts/deploy.sh`, `scripts/smoke-test.sh` and the kubeconform/terraform/shellcheck commands.
+- The first push to `main` (commit `0bc06b6`) ran [CI/CD run 50468666501](https://github.com/Neaj-Morshad-101/realworld-example-app/actions/runs/50468666501), and every job succeeded:
+  - `Resolve environment` mapped `main` to `dev`.
+  - `ci / Unit tests`, `ci / Validate manifests, Terraform and scripts` and `ci / Docker Compose end-to-end` all passed.
+  - `Build & push images` pushed `ghcr.io/neaj-morshad-101/realworld-{backend,frontend}:main-0bc06b6` and `:dev`.
+  - `Deploy to dev` ran in the `dev` GitHub Environment. It logged "KUBECONFIG_B64 is not set … skipping deployment", as designed.
 
 > **Note on 🟡:** this repository has no reachable cluster. Without the `KUBECONFIG_B64` secret, the `deploy` job logs a warning and skips the deploy steps; images are still built and pushed. The deploy path itself (`scripts/deploy.sh` + smoke test) was verified against the local K3s cluster, but not from a GitHub runner. See [follow-ups](follow-ups.md#f1-real-cluster-for-cd).
 
