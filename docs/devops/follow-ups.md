@@ -1,8 +1,8 @@
-# Follow-ups / TODOs
+# Follow-ups / next steps
 
-These are open items after the [requirements](requirements.md) were implemented and
-verified, ordered roughly by value. None of them is required by the CV
-description. Pick the ones worth doing.
+These are the next things to build and learn, now that the requirements in
+[requirements.md](requirements.md) are implemented and verified (see F1 for the one partly verified item). They're
+ordered roughly by value and go beyond the project's current goals.
 
 ## F1. Real cluster for CD
 The `deploy` job is skipped when `KUBECONFIG_B64` is not set. To close the loop:

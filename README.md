@@ -10,11 +10,11 @@ For more information on how to this works with other frontends/backends, head ov
 
 ## DevOps (this fork)
 
-This fork adds a full DevOps workflow: containerization, Kubernetes (K3s), multi-environment CI/CD, Terraform, monitoring and auto-scaling.
+I use this fork as a hands-on project to learn and practise DevOps end to end. It adds a complete delivery and operations workflow to the app: containerization, Kubernetes (K3s), multi-environment CI/CD, Terraform, monitoring and auto-scaling.
 
 - **Quick start:** `cp .env.example .env && docker compose up --build -d --wait`, then open http://localhost:3000
 - **Runbook** (Compose, K3s, Terraform, CI/CD, monitoring): [docs/devops/README.md](docs/devops/README.md)
-- **Requirements & verification:** [docs/devops/requirements.md](docs/devops/requirements.md)
+- **Goals, requirements & verification:** [docs/devops/requirements.md](docs/devops/requirements.md)
 - **Follow-ups:** [docs/devops/follow-ups.md](docs/devops/follow-ups.md)
 
 ## Prerequisites

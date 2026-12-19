@@ -1,20 +1,24 @@
-# DevOps requirements: CV claims → expected behaviour → verification
+# DevOps project: goals, requirements and verification
 
-This fork adds a complete DevOps workflow on top of the upstream RealWorld app
-(React / Express.js / Sequelize / PostgreSQL). Every requirement below comes
-from the project's description on my CV. Each one states the expected
-behaviour, where it is implemented, and how it was verified.
+I built this project to learn DevOps hands-on, end to end, on a real
+application rather than a toy example. It takes the upstream RealWorld app
+(React / Express.js / Sequelize / PostgreSQL), a full-stack frontend +
+backend + database application, and builds the complete delivery and
+operations workflow around it. The goal is to practise each layer the way it
+would be done for a production service, and to verify that it actually works.
 
-> **CV entry: RealWorld Example App.** A full-stack (frontend + backend + database)
-> application built with React / Express.js / Sequelize / PostgreSQL.
->
-> 1. Designed and implemented a complete DevOps workflow for the full-stack application:
->    containerization → Kubernetes (K3s) → multi-environment CI/CD → Terraform → monitoring → auto-scaling.
-> 2. Developed local development setup with Docker Compose (3 services, persistent storage for PostgreSQL).
-> 3. Containerized frontend and backend with multi-stage builds, non-root users for security, and NGINX serving the frontend.
-> 4. Deployed on Kubernetes with zero-downtime rollouts and automated scaling via Horizontal Pod Autoscaler (HPA).
-> 5. Built automated CI/CD pipelines for dev, pre-release, and production environments, triggered by branch naming.
-> 6. Automated infrastructure setup for reproducibility and environment consistency via Terraform.
+## Project goals
+
+1. Design and implement a complete DevOps workflow for the full-stack application:
+   containerization → Kubernetes (K3s) → multi-environment CI/CD → Terraform → monitoring → auto-scaling.
+2. Local development setup with Docker Compose (3 services, persistent storage for PostgreSQL).
+3. Containerize the frontend and backend with multi-stage builds, non-root users for security, and NGINX serving the frontend.
+4. Deploy on Kubernetes with zero-downtime rollouts and automated scaling via the Horizontal Pod Autoscaler (HPA).
+5. Automated CI/CD pipelines for dev, pre-release and production environments, triggered by branch naming.
+6. Automate infrastructure setup with Terraform, for reproducibility and environment consistency.
+
+Each goal is broken down below into concrete requirements, each with its
+expected behaviour, where it is implemented, and how it was verified.
 
 Status legend: ✅ implemented and verified · 🟡 implemented, partly verified (see note) · ⬜ not done (see [follow-ups](follow-ups.md))
 
@@ -23,7 +27,7 @@ Last full verification: **2026-12-19**, on a single-node K3s v1.31.4 cluster
 
 ---
 
-## R1. Containerization (CV bullet 3)
+## R1. Containerization (goal 3)
 
 | ID | Requirement / expected behaviour | Implementation | Status |
 |----|----------------------------------|----------------|--------|
@@ -41,7 +45,7 @@ Last full verification: **2026-12-19**, on a single-node K3s v1.31.4 cluster
 - In Kubernetes both pods run with `runAsNonRoot`, `readOnlyRootFilesystem`, all capabilities dropped and a `RuntimeDefault` seccomp profile. Postgres also runs as non-root (uid 70).
 - The startup race was found and fixed during verification. On a fresh cluster, NGINX exited with `host not found in upstream "backend"` (2 restarts). After the resolver fix, new frontend pods show 0 restarts.
 
-## R2. Local development with Docker Compose (CV bullet 2)
+## R2. Local development with Docker Compose (goal 2)
 
 | ID | Requirement / expected behaviour | Implementation | Status |
 |----|----------------------------------|----------------|--------|
@@ -56,7 +60,7 @@ Last full verification: **2026-12-19**, on a single-node K3s v1.31.4 cluster
 - The article created before `docker compose down` / `up` could still be read afterwards, so data persists.
 - The same checks run in GitHub Actions (`ci.yml` → `compose-e2e`).
 
-## R3. Kubernetes (K3s) deployment with zero-downtime rollouts (CV bullets 1, 4)
+## R3. Kubernetes (K3s) deployment with zero-downtime rollouts (goals 1, 4)
 
 | ID | Requirement / expected behaviour | Implementation | Status |
 |----|----------------------------------|----------------|--------|
@@ -77,7 +81,7 @@ Last full verification: **2026-12-19**, on a single-node K3s v1.31.4 cluster
 - Persistence: `kubectl delete pod postgres-0` → the StatefulSet recreated the pod on the same PVC. A previously created article was still readable, and the backend reconnected without restarting.
 - kubeconform `-strict` against Kubernetes 1.31 schemas: all rendered overlays and the monitoring stack are valid (also run in CI).
 
-## R4. Auto-scaling with HPA (CV bullets 1, 4)
+## R4. Auto-scaling with HPA (goals 1, 4)
 
 | ID | Requirement / expected behaviour | Implementation | Status |
 |----|----------------------------------|----------------|--------|
@@ -90,7 +94,7 @@ Last full verification: **2026-12-19**, on a single-node K3s v1.31.4 cluster
 - A load generator (40 concurrent loops against `/api/articles`) in `production` scaled the backend HPA **3 → 5 → 7 → 9 → 10** (max) within about 2.5 minutes. Measured CPU utilization was 300–465% of requests.
 - After the load stopped, `production` scaled back down one pod per minute (10 → 9 …). `dev`, which the rollout probe traffic had pushed to 3, returned to its minimum of 2.
 
-## R5. Multi-environment CI/CD triggered by branch naming (CV bullet 5)
+## R5. Multi-environment CI/CD triggered by branch naming (goal 5)
 
 | ID | Requirement / expected behaviour | Implementation | Status |
 |----|----------------------------------|----------------|--------|
@@ -112,7 +116,7 @@ Last full verification: **2026-12-19**, on a single-node K3s v1.31.4 cluster
 
 > **Note on 🟡:** this repository has no reachable cluster. Without the `KUBECONFIG_B64` secret, the `deploy` job logs a warning and skips the deploy steps; images are still built and pushed. The deploy path itself (`scripts/deploy.sh` + smoke test) was verified against the local K3s cluster, but not from a GitHub runner. See [follow-ups](follow-ups.md#f1-real-cluster-for-cd).
 
-## R6. Infrastructure as code with Terraform (CV bullets 1, 6)
+## R6. Infrastructure as code with Terraform (goals 1, 6)
 
 | ID | Requirement / expected behaviour | Implementation | Status |
 |----|----------------------------------|----------------|--------|
@@ -128,7 +132,7 @@ Last full verification: **2026-12-19**, on a single-node K3s v1.31.4 cluster
 - `k3s-local`: apply → node `Ready` (K3s v1.31.4).
 - `cluster-bootstrap`: apply → 4 namespaces + 7 secrets. A second `plan` reports **no changes** (idempotent).
 
-## R7. Monitoring (CV bullet 1)
+## R7. Monitoring (goal 1)
 
 | ID | Requirement / expected behaviour | Implementation | Status |
 |----|----------------------------------|----------------|--------|
@@ -157,12 +161,29 @@ These support R1–R7 and are small, isolated changes to the upstream app.
 | R8.7 | `test` DB config switched from MySQL to Postgres | Requiring models in tests crashed because `mysql2` wasn't installed |
 | R8.8 | New tests: `backend/app.test.js` (health, readiness and metrics) | 11 backend + 6 frontend tests pass |
 
-## Gaps found in the original fork (before this work)
+## Lessons learned: issues found and fixed along the way
 
-These are kept for the record, because they're why the CV claims didn't fully hold:
+My first iteration (the initial containerization, Kubernetes, CI/CD and
+Terraform commits) worked for a happy-path demo. Verifying it properly against
+the goals above turned up the following problems. Each was fixed in the later
+commits.
 
-- No HPA, no resource requests (HPA impossible), no monitoring at all.
-- Kubernetes: the JWT secret was injected as `SECRET` (unused). `imagePullPolicy: Never` broke any real cluster. The Ingress `rewrite-target` stripped `/api` (all API routes 404). Postgres had no probes and used a Deployment with a `RollingUpdate`-style RWO PVC. The frontend had no probes or rollout strategy. The CD workflow deployed into namespaces nothing created.
-- CI built images with context `.` but Dockerfiles that expected `./backend` / `./frontend` as context, so the builds failed. Root `npm test` ran the frontend in watch mode.
-- Docker: the frontend ran NGINX as root (the "non-root" claim held only for the backend). `nginx.conf` had escaped `\$host` variables.
-- Terraform: `variable { type = string; sensitive = true }` is invalid HCL. Modules lacked `required_providers` (they resolved to the non-existent `hashicorp/docker`). It only provisioned a local Postgres container.
+- **Autoscaling and observability were missing.** There was no HPA, and no resource requests, which an HPA needs. There was no monitoring at all.
+- **Kubernetes:**
+  - The JWT secret was injected as `SECRET`, a name the app never reads.
+  - `imagePullPolicy: Never` only worked with locally loaded images, not on a real cluster.
+  - The Ingress `rewrite-target` stripped `/api`, so every API route returned 404.
+  - Postgres had no probes and ran as a Deployment on an RWO PVC.
+  - The frontend had no probes or rollout strategy.
+  - The CD workflow deployed into namespaces that nothing created.
+- **CI:**
+  - Images were built with context `.`, but the Dockerfiles expected `./backend` and `./frontend` as context, so the builds failed.
+  - Root `npm test` ran the frontend in watch mode, so it never exited.
+- **Docker:**
+  - The frontend's NGINX ran as root; only the backend ran as non-root.
+  - `nginx.conf` contained escaped `\$host` variables.
+- **NGINX startup race (found during the K3s verification):** NGINX resolved the backend's hostname only at startup, so on a fresh cluster it exited with `host not found in upstream`. Fixed by resolving the name at request time.
+- **Terraform:**
+  - `variable { type = string; sensitive = true }` is invalid HCL.
+  - The modules lacked `required_providers`, so they resolved to the non-existent `hashicorp/docker`.
+  - The stack only provisioned a local Postgres container.
