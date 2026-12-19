@@ -1,57 +1,103 @@
-# File: docker-compose.yml
+# Local development / integration stack.
+#
+#   cp .env.example .env
+#   docker compose up --build -d                       # db + backend + frontend
+#   docker compose --profile monitoring up --build -d  # + Prometheus & Grafana
+#
+# See docs/devops/README.md for details.
 
-version: '3.8'
+name: realworld
 
 services:
-  # Database Service (PostgreSQL)
+  # PostgreSQL with a named volume, so data survives `docker compose down`.
   db:
-    image: postgres:14-alpine
-    container_name: realworld-db
+    image: postgres:16-alpine
+    restart: unless-stopped
     environment:
-      POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB in .env}
     volumes:
-      # Mount the named volume to the postgres data directory for persistence
       - postgres-data:/var/lib/postgresql/data
     ports:
-      # Optional: Expose the DB port to the host for debugging with a DB client
-      - "5432:5432"
+      # Exposed for local DB clients; change DB_HOST_PORT if 5432 is taken.
+      - "${DB_HOST_PORT:-5432}:5432"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
-      interval: 10s
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
       timeout: 5s
-      retries: 5
+      retries: 10
       start_period: 10s
 
-  # Backend Service (Express.js API)
+  # Express.js API.
   backend:
     build:
-      context: ./backend
-      dockerfile: Dockerfile
-    container_name: realworld-backend
+      context: .
+      dockerfile: backend/Dockerfile
+    image: realworld-backend:local
+    restart: unless-stopped
+    environment:
+      DB_HOST: db
+      DB_PORT: "5432"
+      DB_USER: ${POSTGRES_USER}
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      DB_DATABASE: ${POSTGRES_DB}
+      JWT_KEY: ${JWT_KEY:?set JWT_KEY in .env}
     ports:
-      - "3001:3001"
-    env_file:
-      - ./.env
-    
-    # 'depends_on' with condition ensures the backend only starts after the DB is healthy
+      - "${BACKEND_HOST_PORT:-3001}:3001"
     depends_on:
       db:
         condition: service_healthy
 
-  # Frontend Service (React App served by NGINX)
+  # React SPA served by (unprivileged) NGINX, which also proxies /api.
   frontend:
     build:
-      context: ./frontend
-      dockerfile: Dockerfile
-    container_name: realworld-frontend
+      context: .
+      dockerfile: frontend/Dockerfile
+    image: realworld-frontend:local
+    restart: unless-stopped
+    environment:
+      BACKEND_URL: http://backend:3001
     ports:
-      - "3000:80"
-    # Ensures the backend is running before the frontend starts
+      - "${FRONTEND_HOST_PORT:-3000}:8080"
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  # ---- optional: `--profile monitoring` ----
+  prometheus:
+    profiles: ["monitoring"]
+    image: prom/prometheus:v2.55.1
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=7d
+    volumes:
+      - ./monitoring/prometheus/prometheus.compose.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus-data:/prometheus
+    ports:
+      - "${PROMETHEUS_HOST_PORT:-9090}:9090"
     depends_on:
       - backend
 
-# Named volume for persistent database storage
+  grafana:
+    profiles: ["monitoring"]
+    image: grafana/grafana:11.3.1
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - ./monitoring/grafana/provisioning/datasources/compose.yml:/etc/grafana/provisioning/datasources/datasource.yml:ro
+      - ./monitoring/grafana/provisioning/dashboards/dashboards.yml:/etc/grafana/provisioning/dashboards/dashboards.yml:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    ports:
+      - "${GRAFANA_HOST_PORT:-3002}:3000"
+    depends_on:
+      - prometheus
+
 volumes:
   postgres-data:
+  prometheus-data:
+  grafana-data:

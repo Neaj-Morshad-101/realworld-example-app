@@ -1,2 +1,12 @@
-node_modules
+**/node_modules
+**/build
 .git
+.github
+.env
+**/.env
+terraform
+kubernetes
+monitoring
+docs
+*.md
+logo.png

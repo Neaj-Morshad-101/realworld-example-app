@@ -1,48 +1,31 @@
-# File: backend/Dockerfile
+# syntax=docker/dockerfile:1
+# Build context: repository root (npm workspaces share one package-lock.json).
+#   docker build -f backend/Dockerfile -t realworld-backend .
 
-# ---- Stage 1: Build Stage ----
-# Use a specific Node.js version for reproducibility. Alpine is a lightweight Linux distribution.
-FROM node:18-alpine AS builder
-
-# Set the working directory inside the container
+# ---- Stage 1: install production dependencies ----
+FROM node:20-alpine AS deps
 WORKDIR /app
+# Only the manifests, so this layer is cached until dependencies change.
+COPY package.json package-lock.json ./
+COPY backend/package.json backend/
+COPY frontend/package.json frontend/
+# bcrypt is a native addon; build tools are only needed in this stage.
+RUN apk add --no-cache --virtual .build-deps python3 make g++ \
+    && npm ci --workspace backend --omit=dev --no-audit --no-fund \
+    && apk del .build-deps
 
-# Copy package.json and package-lock.json first to leverage Docker layer caching.
-# This step only re-runs if these files change.
-COPY package.json package-lock.json* ./
-
-# Install all dependencies
-RUN npm install
-
-# Copy the rest of the application source code
-COPY . .
-
-# ---- Stage 2: Production Stage ----
-# Use the same lightweight Node.js Alpine base image
-FROM node:18-alpine
-
-# Set the working directory
+# ---- Stage 2: runtime ----
+FROM node:20-alpine AS runtime
+ENV NODE_ENV=production \
+    PORT=3001
 WORKDIR /app
-
-# Create a non-root user and group for security
-# The '-D' flag means it's a system user, without a home directory or password
-RUN addgroup -S appgroup && adduser -S appuser -G appgroup
-
-# Copy dependencies from the builder stage
-COPY --from=builder /app/node_modules ./node_modules
-
-# Copy application code from the builder stage
-COPY --from=builder /app .
-
-# Change the ownership of the application files to the non-root user
-RUN chown -R appuser:appgroup /app
-
-# Switch to the non-root user
-USER appuser
-
-# Expose the port the application will run on (as documented in the project)
+# The official node image ships an unprivileged "node" user (uid 1000).
+COPY --from=deps --chown=node:node /app/node_modules ./node_modules
+COPY --chown=node:node backend/ ./backend/
+WORKDIR /app/backend
+USER node
 EXPOSE 3001
-
-# The command to run the application
-# Using ["node", "index.js"] is the preferred 'exec' form for better signal handling
+HEALTHCHECK --interval=15s --timeout=3s --start-period=20s --retries=3 \
+  CMD wget -qO- http://127.0.0.1:3001/healthz || exit 1
+# Exec form: node is PID 1 and receives SIGTERM for graceful shutdown.
 CMD ["node", "index.js"]
