@@ -1,0 +1,45 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# dev environment. The namespace and its Secrets are provisioned by
+# terraform/cluster-bootstrap; CI/CD (scripts/deploy.sh) pins the image tags.
+namespace: dev
+
+resources:
+  - ../../base
+
+labels:
+  - pairs:
+      app.kubernetes.io/environment: dev
+    includeSelectors: false
+
+images:
+  - name: realworld-backend
+    newName: ghcr.io/neaj-morshad-101/realworld-backend
+    newTag: main
+  - name: realworld-frontend
+    newName: ghcr.io/neaj-morshad-101/realworld-frontend
+    newTag: main
+
+patches:
+  - target:
+      kind: Ingress
+      name: realworld
+    patch: |-
+      - op: replace
+        path: /spec/rules/0/host
+        value: dev.realworld.localtest.me
+  - target:
+      kind: HorizontalPodAutoscaler
+      name: backend
+    patch: |-
+      - op: replace
+        path: /spec/maxReplicas
+        value: 3
+  - target:
+      kind: HorizontalPodAutoscaler
+      name: frontend
+    patch: |-
+      - op: replace
+        path: /spec/maxReplicas
+        value: 2
