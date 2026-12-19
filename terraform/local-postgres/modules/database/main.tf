@@ -1,6 +1,7 @@
 # Pulls the specified PostgreSQL image from Docker Hub
 resource "docker_image" "postgres" {
-  name = "postgres:14-alpine"
+  name         = "postgres:16-alpine"
+  keep_locally = true
 }
 
 # Creates a named Docker volume for persistent storage
@@ -28,7 +29,7 @@ resource "docker_container" "postgres_db" {
 
   # Mount the persistent volume to the correct data directory
   volumes {
-    volume_name = docker_volume.postgres_data.name
+    volume_name    = docker_volume.postgres_data.name
     container_path = "/var/lib/postgresql/data"
   }
 
@@ -39,4 +40,11 @@ resource "docker_container" "postgres_db" {
 
   # Ensure the container is restarted if it stops
   restart = "always"
+
+  healthcheck {
+    test     = ["CMD-SHELL", "pg_isready -U ${var.db_user} -d ${var.db_name}"]
+    interval = "5s"
+    timeout  = "5s"
+    retries  = 10
+  }
 }

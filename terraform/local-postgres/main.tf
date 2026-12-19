@@ -1,9 +1,12 @@
 # Configure the required providers
+# Standalone PostgreSQL in Docker for running the app with `npm run dev`
+# (outside Docker Compose). See docs/devops/README.md.
 terraform {
+  required_version = ">= 1.5"
   required_providers {
     docker = {
       source  = "kreuzwerker/docker"
-      version = "~> 3.0.1"
+      version = "~> 3.0"
     }
   }
 }

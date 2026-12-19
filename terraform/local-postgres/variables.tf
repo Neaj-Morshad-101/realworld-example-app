@@ -14,7 +14,7 @@ variable "db_password" {
   description = "The password for the PostgreSQL database."
   type        = string
   sensitive   = true # Marks this as sensitive, so it won't be shown in outputs
-  default     = "mypassword"
+  # No default: pass via TF_VAR_db_password or a git-ignored *.tfvars file.
 }
 
 variable "db_external_port" {

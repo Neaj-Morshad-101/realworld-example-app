@@ -47,6 +47,9 @@ yarn-error.log*
 terraform.tfstate
 terraform.tfstate.backup
 
-# Local Terraform plugins and lock file
+# Local Terraform plugins (.terraform.lock.hcl is committed for reproducible providers)
 .terraform/
-.terraform.lock.hcl
+*.tfvars
+!*.tfvars.example
+terraform/k3s-local/.kube/*
+!terraform/k3s-local/.kube/.gitkeep
